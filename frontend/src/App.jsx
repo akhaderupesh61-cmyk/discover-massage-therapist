@@ -11,6 +11,7 @@ import AdminLogin from "./pages/AdminLogin";
 import ProtectedRoute from "./components/ProtectedRoute";
 
 import ContactMessages from "./admin/ContactMessages";
+import ManageServices from "./admin/ManageServices";
 
 function App() {
   return (
@@ -35,6 +36,14 @@ function App() {
         element={
           <ProtectedRoute>
             <ContactMessages />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/admin/services"
+        element={
+          <ProtectedRoute>
+            <ManageServices />
           </ProtectedRoute>
         }
       />
