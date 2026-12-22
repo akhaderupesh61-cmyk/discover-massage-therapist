@@ -13,16 +13,19 @@ function AdminLogin() {
   async function handleLogin(e) {
     e.preventDefault();
 
-    const response = await fetch("http://localhost:8080/api/auth/login", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
+    const response = await fetch(
+      "https://discover-massage-backend.onrender.com/api/auth/login",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: new URLSearchParams({
+          username: username,
+          password: password,
+        }),
       },
-      body: new URLSearchParams({
-        username: username,
-        password: password,
-      }),
-    });
+    );
 
     if (!response.ok) {
       alert("Invalid username or password");
