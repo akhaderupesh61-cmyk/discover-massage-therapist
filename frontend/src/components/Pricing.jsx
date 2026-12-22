@@ -64,7 +64,7 @@ function Pricing() {
                   {item.name}
                 </h3>
 
-                <div className="mt-6 space-y-4">
+                <div className="mt-6 space-y-6">
                   {[
                     { duration: "60 Minutes", price: item.price60 },
                     { duration: "90 Minutes", price: item.price90 },
