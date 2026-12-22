@@ -1,4 +1,4 @@
-const API_URL = "http://localhost:8080/api/contact";
+const API_URL = "https://discover-massage-backend.onrender.com/api/contact";
 
 export async function saveContact(contact) {
   const response = await fetch(API_URL, {
