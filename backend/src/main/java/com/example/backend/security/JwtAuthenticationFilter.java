@@ -15,20 +15,18 @@ import jakarta.servlet.http.HttpServletResponse;
 
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
 
-        boolean skip = request.getMethod().equals("POST")
-                && request.getServletPath().equals("/api/contact");
+        String path = request.getServletPath();
 
-        System.out.println("JWT FILTER CHECK: "
-                + request.getMethod()
-                + " "
-                + request.getServletPath()
-                + " | Skip: "
-                + skip);
-
-        return skip;
+        return (request.getMethod().equals("GET")
+                && path.startsWith("/api/services"))
+                || (request.getMethod().equals("POST")
+                        && path.equals("/api/contact"))
+                || (request.getMethod().equals("POST")
+                        && path.equals("/api/auth/login"));
     }
 
     @Override
