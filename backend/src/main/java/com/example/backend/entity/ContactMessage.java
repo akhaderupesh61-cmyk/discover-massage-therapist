@@ -1,13 +1,13 @@
 package com.example.backend.entity;
 
 import java.time.LocalDateTime;
-
-import org.hibernate.annotations.CreationTimestamp;
+import java.time.ZoneId;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
 
 @Entity
 public class ContactMessage {
@@ -27,8 +27,14 @@ public class ContactMessage {
     private Double latitude;
     private Double longitude;
 
-    @CreationTimestamp
     private LocalDateTime createdAt;
+
+    @PrePersist
+    public void setCreatedAt() {
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now(ZoneId.of("Asia/Kolkata"));
+        }
+    }
 
     public Long getId() {
         return id;
