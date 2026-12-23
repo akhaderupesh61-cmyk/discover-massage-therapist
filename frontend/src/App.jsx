@@ -7,11 +7,10 @@ import Services from "./components/Services";
 import Pricing from "./components/Pricing";
 import Contact from "./components/Contact";
 import Footer from "./components/Footer";
+
 import AdminLogin from "./pages/AdminLogin";
 import ProtectedRoute from "./components/ProtectedRoute";
-
-import ContactMessages from "./admin/ContactMessages";
-import ManageServices from "./admin/ManageServices";
+import AdminDashboard from "./admin/AdminDashboard";
 
 function App() {
   return (
@@ -35,18 +34,20 @@ function App() {
         path="/admin"
         element={
           <ProtectedRoute>
-            <ContactMessages />
+            <AdminDashboard />
           </ProtectedRoute>
         }
       />
+
       <Route
         path="/admin/services"
         element={
           <ProtectedRoute>
-            <ManageServices />
+            <AdminDashboard />
           </ProtectedRoute>
         }
       />
+
       <Route path="/admin-login" element={<AdminLogin />} />
     </Routes>
   );

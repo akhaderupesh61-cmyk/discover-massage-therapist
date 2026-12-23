@@ -1,10 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  // existing icons...
-  CalendarDays,
-} from "lucide-react";
 import { useNavigate } from "react-router-dom";
-
 import {
   Users,
   Flower2,
@@ -21,24 +16,57 @@ import {
   ClipboardList,
   X,
   Download,
+  CalendarDays,
+  Sparkles,
+  LoaderCircle,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 
 import { getContacts, deleteContact } from "../services/contactAPI";
 
-export default function ContactMessages() {
+export default function ContactMessages({ embedded = false }) {
   const [contacts, setContacts] = useState([]);
   const [dateFilter, setDateFilter] = useState("");
   const [selectedContact, setSelectedContact] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [massageFilter, setMassageFilter] = useState("All");
   const [currentPage, setCurrentPage] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   const navigate = useNavigate();
+  const messagesPerPage = 10;
 
   function handleLogout() {
     localStorage.removeItem("token");
     navigate("/admin-login", { replace: true });
   }
+
+  async function fetchEnquiries() {
+    try {
+      setLoading(true);
+      setError("");
+
+      const data = await getContacts();
+
+      const sortedContacts = [...(Array.isArray(data) ? data : [])].sort(
+        (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0),
+      );
+
+      setContacts(sortedContacts);
+    } catch (err) {
+      console.error("Failed to load enquiries:", err);
+      setError("Unable to load customer enquiries. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    fetchEnquiries();
+  }, []);
+
   async function handleDelete(id) {
     const confirmDelete = window.confirm(
       "Are you sure you want to delete this enquiry?",
@@ -49,33 +77,36 @@ export default function ContactMessages() {
     try {
       await deleteContact(id);
 
-      setContacts((previousContacts) =>
-        previousContacts.filter((contact) => contact.id !== id),
+      setContacts((previous) =>
+        previous.filter((contact) => contact.id !== id),
       );
 
       setSelectedContact(null);
       alert("Enquiry deleted successfully");
-    } catch (error) {
+    } catch (err) {
+      console.error("Delete error:", err);
       alert("Failed to delete enquiry");
     }
   }
 
-  useEffect(() => {
-    getContacts().then((data) => {
-      const sortedContacts = [...data].sort((a, b) => {
-        return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
-      });
-
-      setContacts(sortedContacts);
-    });
-  }, []);
-
-  // Unique Massage Types
   const massageTypes = [
     ...new Set(contacts.map((contact) => contact.massageType).filter(Boolean)),
   ];
 
-  // Search and Filter
+  const today = new Date();
+
+  const todaysEnquiries = contacts.filter((contact) => {
+    if (!contact.createdAt) return false;
+
+    const createdDate = new Date(contact.createdAt);
+
+    return (
+      createdDate.getDate() === today.getDate() &&
+      createdDate.getMonth() === today.getMonth() &&
+      createdDate.getFullYear() === today.getFullYear()
+    );
+  }).length;
+
   const filteredContacts = contacts.filter((contact) => {
     const search = searchTerm.toLowerCase();
 
@@ -95,11 +126,10 @@ export default function ContactMessages() {
     return matchesSearch && matchesMassage && matchesDate;
   });
 
-  // Pagination
-  const messagesPerPage = 5;
   const totalPages = Math.ceil(filteredContacts.length / messagesPerPage);
   const safeTotalPages = Math.max(totalPages, 1);
-  const startIndex = (currentPage - 1) * messagesPerPage;
+  const safeCurrentPage = Math.min(currentPage, safeTotalPages);
+  const startIndex = (safeCurrentPage - 1) * messagesPerPage;
 
   const currentContacts = filteredContacts.slice(
     startIndex,
@@ -119,8 +149,12 @@ export default function ContactMessages() {
     });
   }
 
-  // Export Enquiries as CSV
   function exportEnquiries() {
+    if (contacts.length === 0) {
+      alert("No enquiries available to export.");
+      return;
+    }
+
     const headers = [
       "ID",
       "Customer Name",
@@ -160,10 +194,9 @@ export default function ContactMessages() {
     link.download = "customer-enquiries.csv";
     link.click();
 
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  // Customer Contact Links
   function getWhatsAppLink(phone) {
     let number = (phone || "").replace(/\D/g, "");
 
@@ -174,164 +207,186 @@ export default function ContactMessages() {
     return `https://wa.me/${number}`;
   }
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-[#FAF7F2] via-[#F5F0E8] to-[#EDE3D5]">
-      {/* Top Header */}
-      <header className="bg-gradient-to-r from-[#49372B] via-[#604936] to-[#795B3D] text-white px-5 md:px-10 py-5 shadow-lg">
-        <div className="max-w-7xl mx-auto flex justify-between items-center gap-4">
-          <div>
-            <p className="text-xs tracking-[3px] text-[#E5C58D] uppercase font-medium transition-all duration-300 hover:tracking-[4px]">
-              Discover Massage Therapist
-            </p>
+  function clearFilters() {
+    setSearchTerm("");
+    setMassageFilter("All");
+    setDateFilter("");
+    setCurrentPage(1);
+  }
 
-            <h1 className="text-xl md:text-2xl font-semibold mt-1 transition-all duration-300 hover:translate-x-1 hover:text-[#F0D8AD]">
-              Admin Panel
+  return (
+    <div className={embedded ? "w-full" : "min-h-screen bg-[#FAF7F2]"}>
+      {/* Standalone Header */}
+      {!embedded && (
+        <header className="sticky top-0 z-40 bg-[#594333] text-white shadow-lg">
+          <div className="max-w-[1500px] mx-auto px-4 sm:px-6 md:px-10 py-4">
+            <div className="flex justify-between items-center gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 sm:w-11 sm:h-11 shrink-0 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center">
+                  <Flower2 size={23} className="text-[#D6B58E]" />
+                </div>
+
+                <div className="min-w-0">
+                  <p className="text-sm md:text-base font-serif font-bold tracking-wide">
+                    Discover
+                  </p>
+                  <p className="text-[9px] uppercase tracking-[2.5px] text-[#D6B58E]">
+                    Massage Therapist
+                  </p>
+                </div>
+
+                <div className="hidden sm:block h-8 w-px bg-white/20 mx-2" />
+
+                <div className="hidden sm:block">
+                  <p className="text-sm font-semibold">Admin Panel</p>
+                  <p className="text-[11px] text-white/50">Management Portal</p>
+                </div>
+              </div>
+
+              <button
+                onClick={handleLogout}
+                className="shrink-0 flex items-center gap-2 bg-white/10 border border-white/15 hover:bg-[#A17C52] px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-all duration-300"
+              >
+                <LogOut size={16} />
+                <span>Logout</span>
+              </button>
+            </div>
+          </div>
+        </header>
+      )}
+
+      <main
+        className={
+          embedded
+            ? "w-full py-2"
+            : "max-w-[1500px] mx-auto px-4 sm:px-6 md:px-10 py-7 md:py-10"
+        }
+      >
+        {/* Page Heading */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-5 mb-8">
+          <div>
+            <div className="inline-flex items-center gap-2 bg-[#EFE6DB] text-[#806342] px-3 py-2 rounded-full mb-4">
+              <LayoutDashboard size={15} />
+              <span className="text-xs font-semibold tracking-wide">
+                DASHBOARD OVERVIEW
+              </span>
+            </div>
+
+            <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-bold text-[#594333]">
+              Customer Enquiries
             </h1>
+
+            <p className="text-sm text-[#8A7A6C] mt-2">
+              Manage and track all your customer booking enquiries.
+            </p>
           </div>
 
           <button
-            onClick={handleLogout}
-            className="flex items-center gap-2 bg-[#A87935] hover:bg-[#C0924F] hover:scale-105 active:scale-95 px-4 py-2.5 rounded-lg text-sm transition-all duration-300 shadow-md"
+            onClick={fetchEnquiries}
+            disabled={loading}
+            className="inline-flex items-center justify-center gap-2 bg-white border border-[#E8DED0] text-[#806342] px-4 py-3 rounded-xl text-sm font-semibold hover:border-[#C5A477] hover:shadow-md transition-all duration-300 disabled:opacity-50"
           >
-            <LogOut size={17} />
-            Logout
+            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
+            Refresh Data
           </button>
         </div>
-      </header>
 
-      <main className="max-w-7xl mx-auto px-4 md:px-10 py-8 md:py-10">
-        {/* Welcome Section */}
-        <div className="mb-8">
-          <div className="flex items-center gap-2 text-[#A87935] mb-2">
-            <LayoutDashboard size={19} />
-            <span className="text-sm font-medium">Dashboard Overview</span>
-          </div>
+        {/* Statistics Cards */}
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-5 mb-8">
+          {[
+            {
+              title: "Total Enquiries",
+              value: contacts.length,
+              description: "All customer requests",
+              icon: Users,
+            },
+            {
+              title: "Today's Enquiries",
+              value: todaysEnquiries,
+              description: "Received today",
+              icon: CalendarDays,
+            },
+            {
+              title: "Massage Types",
+              value: massageTypes.length,
+              description: "Different treatments",
+              icon: Flower2,
+            },
+            {
+              title: "Matching Enquiries",
+              value: filteredContacts.length,
+              description: "Based on current filters",
+              icon: ClipboardList,
+            },
+          ].map((item) => {
+            const Icon = item.icon;
 
-          <h2 className="text-2xl md:text-3xl font-semibold text-[#49372B]">
-            Welcome, Admin!
-          </h2>
+            return (
+              <div
+                key={item.title}
+                className="group bg-white rounded-2xl p-4 sm:p-6 border border-[#EDE5DB] shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all duration-300"
+              >
+                <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
+                  <div>
+                    <p className="text-xs sm:text-sm text-[#8A7A6C]">
+                      {item.title}
+                    </p>
 
-          <p className="text-[#88776B] mt-2">
-            Manage your customers and massage enquiries from one place.
-          </p>
+                    <h3 className="text-2xl sm:text-3xl font-bold text-[#594333] mt-2 sm:mt-3">
+                      {item.value}
+                    </h3>
+
+                    <p className="text-[10px] sm:text-xs text-[#A17C52] mt-2">
+                      {item.description}
+                    </p>
+                  </div>
+
+                  <div className="w-10 h-10 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl bg-[#F3EBE2] text-[#A17C52] flex items-center justify-center group-hover:scale-110 transition-transform duration-300">
+                    <Icon size={22} />
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
 
-        {/* Summary Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 mb-9">
-          {/* Total Enquiries */}
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#EAE1D5] transition-all duration-500 ease-out hover:-translate-y-2 hover:shadow-xl hover:border-[#C5A477] hover:scale-[1.02] cursor-pointer group">
-            <div className="flex justify-between items-center">
+        {/* Enquiries Panel */}
+        <section className="bg-white rounded-2xl border border-[#EDE5DB] shadow-sm overflow-hidden">
+          {/* Panel Header */}
+          <div className="p-5 md:p-7 border-b border-[#EEE7DF]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <p className="text-sm text-[#88776B]">Total Enquiries</p>
-                <h3 className="text-3xl font-bold text-[#49372B] mt-2">
-                  {contacts.length}
-                </h3>
-              </div>
+                <div className="flex items-center gap-2">
+                  <div className="w-9 h-9 rounded-xl bg-[#F3EBE2] text-[#A17C52] flex items-center justify-center">
+                    <MessageCircle size={18} />
+                  </div>
 
-              <div className="bg-[#F5F0E8] p-4 rounded-xl text-[#A87935] transition-all duration-300 group-hover:rotate-6 group-hover:scale-110 group-hover:bg-[#EDE0CC]">
-                <Users size={25} />
-              </div>
-            </div>
-          </div>
+                  <h2 className="text-xl font-bold text-[#594333]">
+                    All Enquiries
+                  </h2>
+                </div>
 
-          {/* Today's Enquiries */}
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#EAE1D5] transition-all duration-500 ease-out hover:-translate-y-2 hover:shadow-xl hover:border-[#C5A477] hover:scale-[1.02] cursor-pointer group">
-            <div className="flex justify-between items-center">
-              <div>
-                <p className="text-sm text-[#88776B]">Today's Enquiries</p>
-                <h3 className="text-3xl font-bold text-[#49372B] mt-2">
-                  {
-                    contacts.filter((contact) => {
-                      if (!contact.createdAt) return false;
-
-                      const createdDate = new Date(contact.createdAt);
-                      const today = new Date();
-
-                      return (
-                        createdDate.getDate() === today.getDate() &&
-                        createdDate.getMonth() === today.getMonth() &&
-                        createdDate.getFullYear() === today.getFullYear()
-                      );
-                    }).length
-                  }
-                </h3>
-              </div>
-
-              <div className="bg-[#F5F0E8] p-4 rounded-xl text-[#A87935] transition-all duration-300 group-hover:rotate-6 group-hover:scale-110 group-hover:bg-[#EDE0CC]">
-                <CalendarDays size={25} />
-              </div>
-            </div>
-          </div>
-
-          {/* Massage Types */}
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#EAE1D5] transition-all duration-500 ease-out hover:-translate-y-2 hover:shadow-xl hover:border-[#C5A477] hover:scale-[1.02] cursor-pointer group">
-            <div className="flex justify-between items-center">
-              <div>
-                <p className="text-sm text-[#88776B]">Massage Types</p>
-                <h3 className="text-3xl font-bold text-[#49372B] mt-2">
-                  {massageTypes.length}
-                </h3>
-              </div>
-
-              <div className="bg-[#F5F0E8] p-4 rounded-xl text-[#A87935] transition-all duration-300 group-hover:rotate-6 group-hover:scale-110 group-hover:bg-[#EDE0CC]">
-                <Flower2 size={25} />
-              </div>
-            </div>
-          </div>
-
-          {/* Matching Enquiries */}
-          <div className="bg-white rounded-2xl p-6 shadow-sm border border-[#EAE1D5] transition-all duration-500 ease-out hover:-translate-y-2 hover:shadow-xl hover:border-[#C5A477] hover:scale-[1.02] cursor-pointer group">
-            <div className="flex justify-between items-center">
-              <div>
-                <p className="text-sm text-[#88776B]">Matching Enquiries</p>
-                <h3 className="text-3xl font-bold text-[#49372B] mt-2">
-                  {filteredContacts.length}
-                </h3>
-              </div>
-
-              <div className="bg-[#F5F0E8] p-4 rounded-xl text-[#A87935] transition-all duration-300 group-hover:rotate-6 group-hover:scale-110 group-hover:bg-[#EDE0CC]">
-                <ClipboardList size={25} />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Enquiries Section */}
-        <section className="bg-white rounded-2xl shadow-sm border border-[#EAE1D5] overflow-hidden transition-all duration-500 hover:shadow-xl hover:border-[#C5A477]">
-          <div className="p-5 md:p-7 border-b border-[#EAE1D5]">
-            <div className="flex flex-col md:flex-row justify-between md:items-center gap-4">
-              <div>
-                <h3 className="text-xl font-semibold text-[#49372B] transition-all duration-300 hover:text-[#A87935] hover:translate-x-1">
-                  Customer Enquiries
-                </h3>
-
-                <p className="text-sm text-[#88776B] mt-1">
-                  View and manage customer requests.
+                <p className="text-sm text-[#8A7A6C] mt-2">
+                  View, search and manage customer requests.
                 </p>
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                <h3 className="text-xl font-semibold text-[#49372B] transition-all duration-300 hover:text-[#A87935] hover:translate-x-1">
-                  Customer Enquiries
-                </h3>
-
-                <button
-                  onClick={exportEnquiries}
-                  className="inline-flex w-fit shrink-0 items-center gap-2 rounded-lg bg-[#A17C52] px-4 py-2.5 text-sm font-medium text-white shadow-md transition-all duration-300 hover:bg-[#8B6842] hover:scale-105 hover:shadow-lg active:scale-95"
-                >
-                  <Download size={18} />
-                  Export CSV
-                </button>
-              </div>
+              <button
+                onClick={exportEnquiries}
+                className="inline-flex items-center justify-center gap-2 bg-[#594333] text-white px-5 py-3 rounded-xl text-sm font-semibold hover:bg-[#806342] hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300"
+              >
+                <Download size={17} />
+                Export CSV
+              </button>
             </div>
           </div>
 
           {/* Search and Filters */}
-          <div className="p-5 md:p-7 bg-[#FCFAF7] border-b border-[#EAE1D5]">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="p-4 sm:p-5 md:p-7 bg-[#FCFAF7] border-b border-[#EEE7DF]">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
               <div className="relative">
                 <Search
-                  size={19}
+                  size={18}
                   className="absolute left-4 top-1/2 -translate-y-1/2 text-[#A18D7A]"
                 />
 
@@ -343,7 +398,7 @@ export default function ContactMessages() {
                     setSearchTerm(e.target.value);
                     setCurrentPage(1);
                   }}
-                  className="w-full pl-11 pr-4 py-3 rounded-xl border border-[#D8C8B5] bg-white text-[#49372B] outline-none transition-all duration-300 hover:border-[#C5A477] focus:border-[#A87935] focus:ring-2 focus:ring-[#A87935]/20 focus:shadow-md"
+                  className="w-full pl-11 pr-4 py-3.5 rounded-xl border border-[#E8DED0] bg-white text-[#594333] text-sm outline-none focus:border-[#A17C52] focus:ring-4 focus:ring-[#A17C52]/10 transition-all duration-300"
                 />
               </div>
 
@@ -353,7 +408,7 @@ export default function ContactMessages() {
                   setMassageFilter(e.target.value);
                   setCurrentPage(1);
                 }}
-                className="w-full px-4 py-3 rounded-xl border border-[#D8C8B5] bg-white text-[#49372B] outline-none transition-all duration-300 hover:border-[#C5A477] focus:border-[#A87935] focus:ring-2 focus:ring-[#A87935]/20 focus:shadow-md"
+                className="w-full px-4 py-3.5 rounded-xl border border-[#E8DED0] bg-white text-[#594333] text-sm outline-none focus:border-[#A17C52] focus:ring-4 focus:ring-[#A17C52]/10 transition-all duration-300"
               >
                 <option value="All">All Massage Types</option>
 
@@ -371,228 +426,472 @@ export default function ContactMessages() {
                   setDateFilter(e.target.value);
                   setCurrentPage(1);
                 }}
-                className="w-full px-4 py-3 rounded-xl border border-[#D8C8B5] bg-white text-[#49372B] outline-none transition-all duration-300 hover:border-[#C5A477] focus:border-[#A87935] focus:ring-2 focus:ring-[#A87935]/20 focus:shadow-md"
+                className="w-full px-4 py-3.5 rounded-xl border border-[#E8DED0] bg-white text-[#594333] text-sm outline-none focus:border-[#A17C52] focus:ring-4 focus:ring-[#A17C52]/10 transition-all duration-300"
               />
             </div>
 
             {(searchTerm || massageFilter !== "All" || dateFilter) && (
               <button
-                onClick={() => {
-                  setSearchTerm("");
-                  setMassageFilter("All");
-                  setDateFilter("");
-                  setCurrentPage(1);
-                }}
-                className="text-sm text-[#A87935] hover:text-[#49372B] mt-4 font-medium transition-all duration-300 hover:translate-x-1 hover:underline"
+                onClick={clearFilters}
+                className="text-sm text-[#A17C52] font-semibold mt-4 hover:text-[#594333] transition-colors"
               >
-                Clear Filters
+                Clear all filters
               </button>
             )}
           </div>
 
-          {/* Customer Table */}
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead className="bg-gradient-to-r from-[#EDE4D8] via-[#F3EBDD] to-[#E8DCCB] text-[#49372B] shadow-sm">
-                <tr>
-                  <th className="px-5 py-4 text-sm">ID</th>
-                  <th className="px-5 py-4 text-sm">Customer</th>
-                  <th className="px-5 py-4 text-sm">Phone</th>
-                  <th className="px-5 py-4 text-sm">Massage Type</th>
-                  <th className="px-5 py-4 text-sm">Address</th>
-                  <th className="px-6 py-4 text-left text-xs font-semibold text-[#8B735B] uppercase tracking-wider whitespace-nowrap">
-                    Date &amp; Time
-                  </th>
-                  <th className="px-5 py-4 text-sm">Action</th>
-                </tr>
-              </thead>
+          {/* Loading */}
+          {loading && (
+            <div className="py-20 flex flex-col items-center justify-center">
+              <LoaderCircle size={35} className="animate-spin text-[#A17C52]" />
+              <p className="text-sm text-[#8A7A6C] mt-4">
+                Loading customer enquiries...
+              </p>
+            </div>
+          )}
 
-              <tbody>
+          {/* Error */}
+          {!loading && error && (
+            <div className="py-16 px-5 text-center">
+              <AlertCircle size={35} className="mx-auto text-red-500 mb-4" />
+              <p className="text-[#594333] font-semibold">
+                Something went wrong
+              </p>
+              <p className="text-sm text-gray-500 mt-2">{error}</p>
+
+              <button
+                onClick={fetchEnquiries}
+                className="mt-5 inline-flex items-center gap-2 bg-[#594333] text-white px-5 py-3 rounded-xl text-sm hover:bg-[#806342] transition-colors"
+              >
+                <RefreshCw size={16} />
+                Try Again
+              </button>
+            </div>
+          )}
+
+          {/* Enquiries List */}
+          {!loading && !error && (
+            <>
+              {/* Desktop Table */}
+              <div className="hidden md:block overflow-x-auto">
+                <table className="w-full text-left min-w-[1000px]">
+                  <thead className="bg-[#F6F1EA]">
+                    <tr>
+                      {[
+                        "ID",
+                        "Customer",
+                        "Phone",
+                        "Massage Type",
+                        "Address",
+                        "Date & Time",
+                        "Action",
+                      ].map((heading) => (
+                        <th
+                          key={heading}
+                          className="px-5 py-4 text-[11px] font-bold text-[#806342] uppercase tracking-wider whitespace-nowrap"
+                        >
+                          {heading}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {currentContacts.length > 0 ? (
+                      currentContacts.map((contact) => (
+                        <tr
+                          key={contact.id}
+                          className="border-b border-[#F0EAE2] hover:bg-[#FCFAF7] transition-colors duration-200"
+                        >
+                          <td className="px-5 py-5 text-sm font-semibold text-[#A17C52]">
+                            #{contact.id}
+                          </td>
+
+                          <td className="px-5 py-5">
+                            <p className="font-semibold text-[#594333]">
+                              {contact.name || "Not provided"}
+                            </p>
+                            <p className="text-xs text-[#A18D7A] mt-1">
+                              Customer
+                            </p>
+                          </td>
+
+                          <td className="px-5 py-5 text-sm text-[#6D5A4D] whitespace-nowrap">
+                            {contact.phone || "Not provided"}
+                          </td>
+
+                          <td className="px-5 py-5">
+                            <span className="inline-flex items-center bg-[#F3EBE2] text-[#806342] px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap">
+                              {contact.massageType || "Not provided"}
+                            </span>
+                          </td>
+
+                          <td className="px-5 py-5 text-sm text-[#6D5A4D] max-w-[220px]">
+                            <p className="line-clamp-2">
+                              {contact.address || "Not provided"}
+                            </p>
+                          </td>
+
+                          <td className="px-5 py-5 text-xs text-[#806342] whitespace-nowrap">
+                            {formatDateTime(contact.createdAt)}
+                          </td>
+
+                          <td className="px-5 py-5">
+                            <button
+                              onClick={() => setSelectedContact(contact)}
+                              className="inline-flex items-center gap-2 bg-[#F3EBE2] text-[#806342] px-4 py-2.5 rounded-lg text-sm font-semibold hover:bg-[#594333] hover:text-white transition-all duration-300"
+                            >
+                              <Eye size={16} />
+                              View
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan="7" className="py-20 text-center">
+                          <div className="w-16 h-16 rounded-2xl bg-[#F5F0E8] text-[#A17C52] flex items-center justify-center mx-auto mb-4">
+                            <ClipboardList size={30} />
+                          </div>
+
+                          <h3 className="font-semibold text-[#594333]">
+                            No Enquiries Found
+                          </h3>
+
+                          <p className="text-sm text-[#8A7A6C] mt-2">
+                            Try changing your search or filters.
+                          </p>
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Mobile Enquiry Cards */}
+              <div className="md:hidden p-4 space-y-4">
                 {currentContacts.length > 0 ? (
                   currentContacts.map((contact) => (
-                    <tr
+                    <div
                       key={contact.id}
-                      className="border-b border-[#F0EAE2] hover:bg-[#F8F1E7] hover:shadow-sm transition-all duration-300"
+                      className="bg-[#FCFAF7] border border-[#EDE5DB] rounded-2xl p-4 shadow-sm hover:shadow-md transition-all duration-300"
                     >
-                      <td className="px-5 py-4 text-sm text-[#88776B]">
-                        #{contact.id}
-                      </td>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-11 h-11 shrink-0 rounded-xl bg-[#F0E7DC] text-[#A17C52] flex items-center justify-center">
+                            <Users size={21} />
+                          </div>
 
-                      <td className="px-5 py-4">
-                        <p className="font-semibold text-[#49372B] transition-all duration-300 hover:text-[#A87935] hover:translate-x-1">
-                          {contact.name}
-                        </p>
-                        <p className="text-xs text-[#A18D7A] mt-1">Customer</p>
-                      </td>
+                          <div className="min-w-0">
+                            <h3 className="font-bold text-[#594333] truncate">
+                              {contact.name || "Not provided"}
+                            </h3>
+                            <p className="text-xs text-[#A17C52] mt-1">
+                              Enquiry #{contact.id}
+                            </p>
+                          </div>
+                        </div>
 
-                      <td className="px-5 py-4 text-sm text-[#6D5A4D]">
-                        {contact.phone}
-                      </td>
+                        <span className="shrink-0 text-[10px] bg-[#F3EBE2] text-[#806342] px-2.5 py-1.5 rounded-full font-semibold">
+                          Customer
+                        </span>
+                      </div>
 
-                      <td className="px-5 py-4 text-sm text-[#6D5A4D] min-w-[150px]">
-                        {contact.massageType || "Not provided"}
-                      </td>
+                      <div className="border-t border-[#EDE5DB] my-4" />
 
-                      <td className="px-5 py-4 text-sm text-[#6D5A4D] min-w-[200px] max-w-[260px]">
-                        <p className="line-clamp-2">
-                          {contact.address || "Not provided"}
-                        </p>
-                      </td>
+                      <div className="space-y-3">
+                        <div className="flex items-start gap-3">
+                          <Phone
+                            size={16}
+                            className="text-[#A17C52] mt-0.5 shrink-0"
+                          />
+                          <div>
+                            <p className="text-[10px] uppercase tracking-wider text-[#A18D7A] font-semibold">
+                              Phone Number
+                            </p>
+                            <p className="text-sm text-[#594333] font-medium mt-1">
+                              {contact.phone || "Not provided"}
+                            </p>
+                          </div>
+                        </div>
 
-                      <td className="px-6 py-4 text-sm text-[#594333] whitespace-nowrap">
-                        {formatDateTime(contact.createdAt)}
-                      </td>
+                        <div className="flex items-start gap-3">
+                          <Flower2
+                            size={16}
+                            className="text-[#A17C52] mt-0.5 shrink-0"
+                          />
+                          <div>
+                            <p className="text-[10px] uppercase tracking-wider text-[#A18D7A] font-semibold">
+                              Massage Type
+                            </p>
+                            <p className="text-sm text-[#594333] font-medium mt-1">
+                              {contact.massageType || "Not provided"}
+                            </p>
+                          </div>
+                        </div>
 
-                      <td className="px-5 py-4">
-                        <button
-                          onClick={() => setSelectedContact(contact)}
-                          className="flex items-center gap-2 bg-[#A87935] text-white px-4 py-2 rounded-lg hover:bg-[#49372B] hover:scale-105 hover:shadow-md active:scale-95 transition-all duration-300 text-sm"
-                        >
-                          <Eye size={16} />
-                          View
-                        </button>
-                      </td>
-                    </tr>
+                        <div className="flex items-start gap-3">
+                          <MapPin
+                            size={16}
+                            className="text-[#A17C52] mt-0.5 shrink-0"
+                          />
+                          <div className="min-w-0">
+                            <p className="text-[10px] uppercase tracking-wider text-[#A18D7A] font-semibold">
+                              Service Address
+                            </p>
+                            <p className="text-sm text-[#594333] mt-1 leading-6 break-words">
+                              {contact.address || "Not provided"}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-start gap-3">
+                          <CalendarDays
+                            size={16}
+                            className="text-[#A17C52] mt-0.5 shrink-0"
+                          />
+                          <div>
+                            <p className="text-[10px] uppercase tracking-wider text-[#A18D7A] font-semibold">
+                              Enquiry Date
+                            </p>
+                            <p className="text-sm text-[#594333] mt-1">
+                              {formatDateTime(contact.createdAt)}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={() => setSelectedContact(contact)}
+                        className="w-full mt-5 inline-flex items-center justify-center gap-2 bg-[#594333] text-white px-4 py-3 rounded-xl text-sm font-semibold hover:bg-[#806342] transition-all duration-300"
+                      >
+                        <Eye size={16} />
+                        View Customer Details
+                      </button>
+                    </div>
                   ))
                 ) : (
-                  <tr>
-                    <td
-                      colSpan="7"
-                      className="text-center py-14 px-5 text-[#88776B]"
-                    >
-                      <ClipboardList
-                        size={35}
-                        className="mx-auto mb-3 text-[#B9A58D]"
-                      />
-
-                      <p className="font-medium text-[#49372B]">
-                        No enquiries found
-                      </p>
-
-                      <p className="text-sm mt-1">
-                        Try changing your search or filter.
-                      </p>
-                    </td>
-                  </tr>
+                  <div className="py-12 text-center">
+                    <div className="w-14 h-14 rounded-2xl bg-[#F5F0E8] text-[#A17C52] flex items-center justify-center mx-auto mb-4">
+                      <ClipboardList size={27} />
+                    </div>
+                    <h3 className="font-semibold text-[#594333]">
+                      No Enquiries Found
+                    </h3>
+                    <p className="text-sm text-[#8A7A6C] mt-2">
+                      Try changing your search or filters.
+                    </p>
+                  </div>
                 )}
-              </tbody>
-            </table>
-          </div>
+              </div>
 
-          {/* Pagination */}
-          <div className="flex flex-wrap justify-between items-center gap-4 px-5 md:px-7 py-5">
-            <p className="text-sm text-[#88776B]">
-              Showing {filteredContacts.length === 0 ? 0 : startIndex + 1}
-              {" - "}
-              {Math.min(startIndex + messagesPerPage, filteredContacts.length)}
-              {" of "}
-              {filteredContacts.length}
-            </p>
+              {/* Pagination */}
+              <div className="flex flex-col sm:flex-row justify-between items-center gap-4 px-5 md:px-7 py-5 border-t border-[#EEE7DF]">
+                <p className="text-sm text-[#8A7A6C] text-center">
+                  Showing {filteredContacts.length === 0 ? 0 : startIndex + 1}
+                  {" - "}
+                  {Math.min(
+                    startIndex + messagesPerPage,
+                    filteredContacts.length,
+                  )}
+                  {" of "}
+                  {filteredContacts.length} enquiries
+                </p>
 
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => setCurrentPage(currentPage - 1)}
-                disabled={currentPage === 1}
-                className="flex items-center gap-1 px-3 py-2 rounded-lg border border-[#D8C8B5] text-[#806342] hover:bg-[#F5F0E8] hover:border-[#A87935] hover:shadow-sm hover:-translate-x-1 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-x-0 disabled:hover:shadow-none transition-all duration-300"
-              >
-                <ChevronLeft size={17} />
-                Previous
-              </button>
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={() => setCurrentPage(safeCurrentPage - 1)}
+                    disabled={safeCurrentPage === 1}
+                    className="flex items-center gap-1 px-3 py-2.5 rounded-xl border border-[#E8DED0] text-[#806342] text-sm hover:bg-[#F5F0E8] disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                  >
+                    <ChevronLeft size={17} />
+                    Previous
+                  </button>
 
-              <span className="text-sm font-medium text-[#49372B]">
-                {currentPage} / {safeTotalPages}
-              </span>
+                  <span className="text-sm font-semibold text-[#594333] min-w-[55px] text-center">
+                    {safeCurrentPage} / {safeTotalPages}
+                  </span>
 
-              <button
-                onClick={() => setCurrentPage(currentPage + 1)}
-                disabled={currentPage >= safeTotalPages}
-                className="flex items-center gap-1 px-3 py-2 rounded-lg bg-[#806342] text-white hover:bg-[#49372B] hover:shadow-md hover:translate-x-1 hover:scale-105 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:translate-x-0 disabled:hover:scale-100 disabled:hover:shadow-none transition-all duration-300"
-              >
-                Next
-                <ChevronRight size={17} />
-              </button>
-            </div>
-          </div>
+                  <button
+                    onClick={() => setCurrentPage(safeCurrentPage + 1)}
+                    disabled={safeCurrentPage >= safeTotalPages}
+                    className="flex items-center gap-1 px-3 py-2.5 rounded-xl bg-[#594333] text-white text-sm hover:bg-[#806342] disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                  >
+                    Next
+                    <ChevronRight size={17} />
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
         </section>
+
+        {!embedded && (
+          <div className="mt-7 flex items-center justify-center gap-2 text-[#A18D7A]">
+            <Sparkles size={14} />
+            <p className="text-xs text-center">
+              Discover Massage Therapist · Admin Management Portal
+            </p>
+          </div>
+        )}
       </main>
 
-      {/* Customer Details Popup */}
+      {/* Customer Details Modal */}
       {selectedContact && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl max-h-[90vh] overflow-y-auto border border-[#EAE1D5] transition-all duration-300">
-            <div className="flex justify-between items-center p-6 border-b border-[#EAE1D5] bg-gradient-to-r from-[#FAF7F2] to-[#EDE4D8]">
-              <div>
-                <p className="text-xs tracking-widest uppercase text-[#A87935]">
-                  Customer Information
-                </p>
-                <h2 className="text-2xl font-semibold text-[#49372B] mt-1 transition-all duration-300 hover:text-[#A87935] hover:translate-x-1">
-                  Customer Details
-                </h2>
-              </div>
+        <div
+          className="fixed inset-0 z-50 bg-[#241A14]/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 animate-in fade-in duration-300"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setSelectedContact(null);
+            }
+          }}
+        >
+          <div className="bg-[#FAF7F2] w-full max-w-2xl rounded-3xl shadow-2xl max-h-[92vh] overflow-y-auto animate-in zoom-in-95 duration-300">
+            {/* Modal Header */}
+            <div className="relative overflow-hidden bg-[#594333] px-5 py-7 sm:px-8 sm:py-8">
+              <div className="absolute -right-10 -top-16 w-48 h-48 rounded-full border border-white/10" />
+              <div className="absolute -right-2 -bottom-24 w-44 h-44 rounded-full border border-white/10" />
 
-              <button
-                onClick={() => setSelectedContact(null)}
-                className="p-2 rounded-xl bg-white/60 border border-[#EAE1D5] hover:bg-white hover:text-[#A87935] hover:rotate-90 hover:scale-110 active:scale-95 text-[#756052] transition-all duration-300 shadow-sm"
-              >
-                <X size={22} />
-              </button>
+              <div className="relative flex items-start justify-between gap-4">
+                <div>
+                  <div className="inline-flex items-center gap-2 text-[#D6B58E] text-[10px] sm:text-xs uppercase tracking-[2.5px] font-bold mb-3">
+                    <Sparkles size={14} />
+                    Customer Information
+                  </div>
+
+                  <h2 className="text-2xl sm:text-3xl font-serif font-bold text-white">
+                    Customer Details
+                  </h2>
+
+                  <p className="text-white/60 text-sm mt-2">
+                    Complete booking enquiry information
+                  </p>
+                </div>
+
+                <button
+                  onClick={() => setSelectedContact(null)}
+                  aria-label="Close details"
+                  className="shrink-0 w-10 h-10 rounded-xl bg-white/10 border border-white/15 text-white flex items-center justify-center hover:bg-white hover:text-[#594333] transition-all duration-300"
+                >
+                  <X size={20} />
+                </button>
+              </div>
             </div>
 
-            <div className="p-6 space-y-4 md:space-y-5">
-              <div className="bg-[#FCFAF7] border border-[#EAE1D5] rounded-xl p-4 transition-all duration-300 hover:border-[#C5A477] hover:shadow-sm">
-                <p className="text-xs text-[#A18D7A] mb-1">Customer ID</p>
-                <p className="font-semibold text-[#49372B]">
-                  #{selectedContact.id}
-                </p>
+            {/* Modal Content */}
+            <div className="p-5 sm:p-8 space-y-5">
+              {/* Customer Profile */}
+              <div className="flex items-center gap-4 bg-white border border-[#EDE5DB] rounded-2xl p-4 sm:p-5 shadow-sm">
+                <div className="w-14 h-14 sm:w-16 sm:h-16 shrink-0 rounded-2xl bg-[#F0E7DC] text-[#A17C52] flex items-center justify-center">
+                  <Users size={29} />
+                </div>
+
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs uppercase tracking-wider text-[#A18D7A] font-semibold">
+                    Customer Name
+                  </p>
+
+                  <h3 className="text-lg sm:text-xl font-bold text-[#594333] mt-1 break-words">
+                    {selectedContact.name || "Not provided"}
+                  </h3>
+
+                  <p className="text-xs text-[#A17C52] font-semibold mt-1">
+                    Enquiry ID: #{selectedContact.id}
+                  </p>
+                </div>
+
+                <div className="hidden sm:flex w-10 h-10 rounded-full bg-[#F6F1EA] items-center justify-center text-[#A17C52]">
+                  <Flower2 size={20} />
+                </div>
               </div>
 
-              <div className="bg-[#FCFAF7] border border-[#EAE1D5] rounded-xl p-4 transition-all duration-300 hover:border-[#C5A477] hover:shadow-sm">
-                <p className="text-xs text-[#A18D7A] mb-1">Customer Name</p>
-                <p className="font-semibold text-[#49372B]">
-                  {selectedContact.name}
-                </p>
-              </div>
-
-              <div className="bg-[#FCFAF7] border border-[#EAE1D5] rounded-xl p-4 transition-all duration-300 hover:border-[#C5A477] hover:shadow-sm">
-                <p className="text-xs text-[#A18D7A] mb-1">Phone Number</p>
-                <p className="font-medium text-[#49372B]">
-                  {selectedContact.phone}
-                </p>
-
-                <div className="flex flex-wrap gap-3 mt-3">
-                  <a
-                    href={`tel:${selectedContact.phone}`}
-                    className="flex items-center gap-2 bg-[#F5F0E8] text-[#806342] px-4 py-2 rounded-lg hover:bg-[#EDE4D8] hover:scale-105 hover:shadow-sm active:scale-95 transition-all duration-300 text-sm"
-                  >
+              {/* Phone Number */}
+              <div className="bg-white border border-[#EDE5DB] rounded-2xl p-4 sm:p-5">
+                <div className="flex items-center gap-2 mb-3">
+                  <div className="w-8 h-8 rounded-lg bg-[#F3EBE2] text-[#A17C52] flex items-center justify-center">
                     <Phone size={16} />
-                    Call
-                  </a>
+                  </div>
 
-                  {selectedContact.phone && (
+                  <p className="text-xs uppercase tracking-wider text-[#8A7A6C] font-bold">
+                    Phone Number
+                  </p>
+                </div>
+
+                <p className="text-lg font-bold text-[#594333]">
+                  {selectedContact.phone || "Not provided"}
+                </p>
+
+                {selectedContact.phone && (
+                  <div className="flex flex-wrap gap-3 mt-4">
+                    <a
+                      href={`tel:${selectedContact.phone}`}
+                      className="flex-1 min-w-[130px] inline-flex items-center justify-center gap-2 bg-[#594333] text-white px-4 py-3 rounded-xl text-sm font-semibold hover:bg-[#806342] transition-all duration-300"
+                    >
+                      <Phone size={16} />
+                      Call Customer
+                    </a>
+
                     <a
                       href={getWhatsAppLink(selectedContact.phone)}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center gap-2 bg-[#F5F0E8] text-[#806342] px-4 py-2 rounded-lg hover:bg-[#EDE4D8] hover:scale-105 hover:shadow-sm active:scale-95 transition-all duration-300 text-sm"
+                      className="flex-1 min-w-[130px] inline-flex items-center justify-center gap-2 bg-[#F0E7DC] text-[#806342] border border-[#E8DED0] px-4 py-3 rounded-xl text-sm font-semibold hover:bg-[#594333] hover:text-white transition-all duration-300"
                     >
                       <MessageCircle size={16} />
                       WhatsApp
                     </a>
-                  )}
+                  </div>
+                )}
+              </div>
+
+              {/* Massage Type and Date */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="bg-white border border-[#EDE5DB] rounded-2xl p-4 sm:p-5">
+                  <div className="flex items-center gap-2 mb-3">
+                    <div className="w-8 h-8 rounded-lg bg-[#F3EBE2] text-[#A17C52] flex items-center justify-center">
+                      <Flower2 size={17} />
+                    </div>
+
+                    <p className="text-xs uppercase tracking-wider text-[#8A7A6C] font-bold">
+                      Massage Type
+                    </p>
+                  </div>
+
+                  <p className="font-bold text-[#594333] leading-6">
+                    {selectedContact.massageType || "Not provided"}
+                  </p>
+                </div>
+
+                <div className="bg-white border border-[#EDE5DB] rounded-2xl p-4 sm:p-5">
+                  <div className="flex items-center gap-2 mb-3">
+                    <div className="w-8 h-8 rounded-lg bg-[#F3EBE2] text-[#A17C52] flex items-center justify-center">
+                      <CalendarDays size={17} />
+                    </div>
+
+                    <p className="text-xs uppercase tracking-wider text-[#8A7A6C] font-bold">
+                      Enquiry Date
+                    </p>
+                  </div>
+
+                  <p className="font-semibold text-[#594333] text-sm leading-6">
+                    {formatDateTime(selectedContact.createdAt)}
+                  </p>
                 </div>
               </div>
 
-              <div className="bg-[#FCFAF7] border border-[#EAE1D5] rounded-xl p-4 transition-all duration-300 hover:border-[#C5A477] hover:shadow-sm">
-                <p className="text-xs text-[#A18D7A] mb-1">Massage Type</p>
-                <p className="font-medium text-[#49372B]">
-                  {selectedContact.massageType || "Not provided"}
-                </p>
-              </div>
+              {/* Service Address */}
+              <div className="bg-white border border-[#EDE5DB] rounded-2xl p-4 sm:p-5">
+                <div className="flex items-center gap-2 mb-3">
+                  <div className="w-8 h-8 rounded-lg bg-[#F3EBE2] text-[#A17C52] flex items-center justify-center">
+                    <MapPin size={17} />
+                  </div>
 
-              <div className="bg-[#FCFAF7] border border-[#EAE1D5] rounded-xl p-4 transition-all duration-300 hover:border-[#C5A477] hover:shadow-sm">
-                <p className="text-xs text-[#A18D7A] mb-1">Service Address</p>
+                  <p className="text-xs uppercase tracking-wider text-[#8A7A6C] font-bold">
+                    Service Address
+                  </p>
+                </div>
 
-                <p className="font-medium text-[#49372B] break-words">
+                <p className="text-sm text-[#594333] font-medium leading-7 break-words">
                   {selectedContact.address || "Not provided"}
                 </p>
 
@@ -603,47 +902,54 @@ export default function ContactMessages() {
                     )}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 text-[#A87935] hover:text-[#49372B] font-medium text-sm mt-3 transition-all duration-300 hover:translate-x-1 hover:underline"
+                    className="inline-flex items-center gap-2 mt-4 text-[#A17C52] text-sm font-bold hover:text-[#594333] transition-colors"
                   >
-                    <MapPin size={17} />
+                    <MapPin size={16} />
                     View on Google Maps
                   </a>
                 )}
               </div>
 
-              <div className="bg-[#FCFAF7] border border-[#EAE1D5] rounded-xl p-4 transition-all duration-300 hover:border-[#C5A477] hover:shadow-sm">
-                <p className="text-xs font-semibold text-[#A17C52] uppercase tracking-wider">
-                  Date &amp; Time
-                </p>
-                <p className="mt-1 text-sm text-[#594333]">
-                  {formatDateTime(selectedContact.createdAt)}
-                </p>
-              </div>
+              {/* Customer Message */}
+              <div className="bg-white border border-[#EDE5DB] rounded-2xl p-4 sm:p-5">
+                <div className="flex items-center gap-2 mb-3">
+                  <div className="w-8 h-8 rounded-lg bg-[#F3EBE2] text-[#A17C52] flex items-center justify-center">
+                    <MessageCircle size={17} />
+                  </div>
 
-              <div className="bg-[#FCFAF7] border border-[#EAE1D5] rounded-xl p-4 transition-all duration-300 hover:border-[#C5A477] hover:shadow-sm">
-                <p className="text-xs text-[#A18D7A] mb-1">Customer Message</p>
+                  <p className="text-xs uppercase tracking-wider text-[#8A7A6C] font-bold">
+                    Customer Message
+                  </p>
+                </div>
 
-                <p className="text-[#49372B] bg-[#FCFAF7] p-4 rounded-xl border border-[#EAE1D5] break-words transition-all duration-300 hover:bg-[#F8F1E7] hover:border-[#C5A477]">
+                <p className="text-sm text-[#594333] leading-7 whitespace-pre-wrap break-words">
                   {selectedContact.message || "No message provided"}
                 </p>
               </div>
             </div>
 
-            <div className="p-6 pt-0 flex flex-col sm:flex-row gap-3">
-              <button
-                onClick={() => handleDelete(selectedContact.id)}
-                className="flex-1 flex items-center justify-center gap-2 bg-red-600 text-white py-3 rounded-lg hover:bg-red-700 hover:scale-[1.02] hover:shadow-lg active:scale-95 transition-all duration-300"
-              >
-                <Trash2 size={17} />
-                Delete Enquiry
-              </button>
+            {/* Modal Footer */}
+            <div className="px-5 sm:px-8 pb-6 sm:pb-8">
+              <div className="border-t border-[#E8DED0] pt-5 flex flex-col-reverse sm:flex-row gap-3">
+                <button
+                  onClick={() => handleDelete(selectedContact.id)}
+                  className="flex-1 inline-flex items-center justify-center gap-2 bg-white border border-red-200 text-red-600 px-5 py-3.5 rounded-xl text-sm font-bold hover:bg-red-600 hover:text-white hover:border-red-600 transition-all duration-300"
+                >
+                  <Trash2 size={17} />
+                  Delete Enquiry
+                </button>
 
-              <button
-                onClick={() => setSelectedContact(null)}
-                className="flex-1 bg-[#A87935] text-white py-3 rounded-lg hover:bg-[#49372B] hover:scale-[1.02] hover:shadow-lg active:scale-95 transition-all duration-300"
-              >
-                Close
-              </button>
+                <button
+                  onClick={() => setSelectedContact(null)}
+                  className="flex-1 bg-[#594333] text-white px-5 py-3.5 rounded-xl text-sm font-bold hover:bg-[#806342] hover:shadow-lg transition-all duration-300"
+                >
+                  Close Details
+                </button>
+              </div>
+
+              <p className="text-center text-[10px] text-[#A18D7A] mt-5 tracking-wide">
+                DISCOVER MASSAGE THERAPIST · CUSTOMER MANAGEMENT
+              </p>
             </div>
           </div>
         </div>
