@@ -172,12 +172,8 @@ function Contact() {
                   </div>
 
                   <div>
-                    <p className="text-xs text-white/50 uppercase tracking-wider">
-                      Phone
-                    </p>
-                    <h4 className="font-semibold mt-1">
-                      Contact for Appointment
-                    </h4>
+                    <p>Phone</p>
+                    <a href="tel:+919619290482">+91 96192 90482</a>
                   </div>
                 </div>
               </div>
