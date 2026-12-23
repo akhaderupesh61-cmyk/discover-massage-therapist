@@ -43,7 +43,8 @@ public class SecurityConfig {
                                                 .requestMatchers("/api/auth/login").permitAll()
 
                                                 // Public APIs
-                                                .requestMatchers(HttpMethod.GET, "/api/services/**").permitAll()
+                                                .requestMatchers(HttpMethod.GET, "/api/services", "/api/services/**")
+                                                .permitAll()
                                                 .requestMatchers(HttpMethod.POST, "/api/contact").permitAll()
 
                                                 // Admin APIs
